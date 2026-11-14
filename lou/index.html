@@ -405,7 +405,7 @@ button:focus-visible,textarea:focus,select:focus,input:focus{outline:3px solid v
     <details class="bcard chat-memory"><summary>Ce que l’assistant retient de nos échanges</summary><p class="gtip">Des faits scolaires tirés de tes messages. Ton dossier de candidatures est aussi relu à chaque réponse.</p><ul id="chat-memory"></ul></details>
     <details class="bcard chat-privacy"><summary>Effacer la discussion et sa mémoire</summary><p>Cela efface les échanges de Lou et de papa et les souvenirs tirés de ces échanges. Les universités, les notes et les étapes de ton dossier restent intactes. Le compteur de dépenses est conservé.</p><button class="btn" type="button" id="chat-forget">Tout effacer dans la discussion</button></details>
   </section>
-  <p class="ver">Lou Parcours V13</p>
+  <p class="ver">Lou Parcours V14</p>
 </main>
 
 <button class="fab" id="fab" type="button" aria-label="Ajouter une étape">+</button>
@@ -462,6 +462,14 @@ const F_SHORT=new Intl.DateTimeFormat("fr-FR",{weekday:"short",day:"numeric",mon
 const fd=d=>d?F_SHORT.format(new Date(d+"T00:00:00Z")):"";
 const isOpen=f=>f.statut!=="fait"&&f.statut!=="ecarte";
 function countTxt(n){if(n===null)return"";if(n<0)return(-n)+(n===-1?" jour de retard":" jours de retard");if(n===0)return"Aujourd'hui";if(n===1)return"Demain";return"Plus que "+n+" jours"}
+/* V14 : le jour d'une date limite, l'heure compte (heure de Vientiane). Après l'heure, l'étape passe en retard. */
+function nowMin(){const p=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Vientiane",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date());const g=t=>+p.find(x=>x.type===t).value;return g("hour")%24*60+g("minute")}
+function passed(f){
+  if(!f||!f.date||!f.heure||days(f.date)!==0)return false;
+  if(!/limite|fin du|premier tour/i.test((f.id||"")+" "+(f.titre||"")))return false;
+  const h=String(f.heure);if(/\(/.test(h)&&!/vientiane/i.test(h))return false;
+  const m=h.match(/^(\d{1,2})\s*h\s*(\d{2})?/);return !!m&&nowMin()>=(+m[1])*60+(+(m[2]||0));
+}
 const byDate=(a,b)=>(a.date||"9999").localeCompare(b.date||"9999")||(a.ordre||0)-(b.ordre||0);
 
 /* ---------- état ---------- */
@@ -472,13 +480,13 @@ setPhoto();
 $("#today").textContent=F_LONG.format(todayD()).replace(/^./,c=>c.toUpperCase());
 
 function taskEl(f){
-  const n=days(f.date),open=isOpen(f),u=uniOf(f.univ);
-  const state=!open?"done":(n!==null&&n<0)?"late":(n!==null&&n<=3)?"late":(n!==null&&n<=7)?"soon":"ok";
+  const n=days(f.date),open=isOpen(f),u=uniOf(f.univ),over=open&&passed(f);
+  const state=!open?"done":(over||(n!==null&&n<0))?"late":(n!==null&&n<=3)?"late":(n!==null&&n<=7)?"soon":"ok";
   const el=document.createElement("div"); el.className="task "+state;
   el.innerHTML=`<button class="tick" type="button" aria-pressed="${f.statut==="fait"}" aria-label="${f.statut==="fait"?"Rouvrir l'étape":"Marquer comme fait"}" ${canWrite?"":"disabled"}>${f.statut==="fait"?"✓":""}</button>
   <div class="tt">${esc(f.titre)}</div>
   <div class="tmeta">
-    ${open&&n!==null?`<span class="chip ${n<=3?"late":n<=7?"soon":""}">${esc(countTxt(n))}</span>`:""}
+    ${open&&n!==null?`<span class="chip ${n<=3?"late":n<=7?"soon":""}">${esc(over?"Heure dépassée":countTxt(n))}</span>`:""}
     ${f.date?`<span>${esc(fd(f.date))}${f.heure?" · "+esc(f.heure):""}</span>`:""}
     ${f.nature==="officielle"?`<span class="chip off">Officiel</span>`:""}
     ${u?`<span class="chip">${esc(u.court||u.nom)}</span>`:""}
@@ -495,8 +503,8 @@ function fill(sel,arr,empty){const b=$(sel);b.textContent="";if(!arr.length){con
 
 function render(){
   const open=FICHES.filter(isOpen), active=FICHES.filter(f=>f.statut!=="ecarte"), done=FICHES.filter(f=>f.statut==="fait");
-  const late=open.filter(f=>f.date&&days(f.date)<0).sort(byDate);
-  const week=open.filter(f=>f.date&&days(f.date)>=0&&days(f.date)<=7).sort(byDate);
+  const late=open.filter(f=>f.date&&(days(f.date)<0||passed(f))).sort(byDate);
+  const week=open.filter(f=>f.date&&days(f.date)>=0&&days(f.date)<=7&&!passed(f)).sort(byDate);
   const month=open.filter(f=>f.date&&days(f.date)>7&&days(f.date)<=30).sort(byDate);
   const nod=open.filter(f=>!f.date).sort(byDate);
   $("#c-late").textContent=late.length;$("#c-week").textContent=week.length;$("#c-done").textContent=done.length;
@@ -505,8 +513,9 @@ function render(){
   fill("#l-month",month,"Rien d'autre ce mois-ci.");
   fill("#l-nodate",nod,"Tout est daté.");
   // en-tête
-  const nx=open.filter(f=>f.date&&days(f.date)>=0).sort(byDate)[0];
+  const nx=open.filter(f=>f.date&&days(f.date)>=0&&!passed(f)).sort(byDate)[0];
   if(nx){const n=days(nx.date);$("#next-n").innerHTML=(n===0?"0":n)+"<small>"+(n===0?"aujourd'hui":n===1?"jour":"jours")+"</small>";$("#next-what").textContent=nx.titre;$("#next-when").textContent=F_LONG.format(new Date(nx.date+"T00:00:00Z"))+(nx.heure?" · "+nx.heure:"")+(nx.nature==="officielle"?" · date officielle":"")}
+  else if(late.length){const o=late[0];$("#next-n").innerHTML="!<small>en retard</small>";$("#next-what").textContent=o.titre;$("#next-when").textContent=passed(o)?"Heure dépassée aujourd'hui":countTxt(days(o.date))}
   else if(FICHES.length){$("#next-n").innerHTML="✓<small>bravo</small>";$("#next-what").textContent="Aucune échéance à venir";$("#next-when").textContent=""}
   const pct=active.length?Math.round(100*done.length/active.length):0;
   const sent=PARCOURS.filter(p=>p.envoyee).length;$("#prog-txt").textContent=done.length+" / "+active.length+" étapes faites"+(sent?" · "+sent+(sent>1?" candidatures envoyées":" candidature envoyée"):"");$("#prog-bar").style.width=pct+"%";
@@ -803,7 +812,7 @@ async function load(){
     if(pending)return;
     const c=d.config||{};
     // V13 : on ne redessine l'écran que si les données ou le jour ont changé (sinon la page sautait toutes les minutes).
-    const sig=JSON.stringify([d.fiches,d.parcours,c.pieces,todayD().toISOString()]);
+    const sig=JSON.stringify([d.fiches,d.parcours,c.pieces,todayD().toISOString(),(d.fiches||[]).filter(passed).length]);
     if(loadedOnce&&sig===lastSig){$("#db-banner").hidden=true;return}
     lastSig=sig;FICHES=d.fiches||[];PARCOURS=d.parcours||[];
     if(c.photo&&c.photo!==PHOTO){PHOTO=c.photo;setPhoto();setIcon(PHOTO)}
