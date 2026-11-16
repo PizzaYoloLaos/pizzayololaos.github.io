@@ -405,7 +405,7 @@ button:focus-visible,textarea:focus,select:focus,input:focus{outline:3px solid v
     <details class="bcard chat-memory"><summary>Ce que l’assistant retient de nos échanges</summary><p class="gtip">Des faits scolaires tirés de tes messages. Ton dossier de candidatures est aussi relu à chaque réponse.</p><ul id="chat-memory"></ul></details>
     <details class="bcard chat-privacy"><summary>Effacer la discussion et sa mémoire</summary><p>Cela efface les échanges de Lou et de papa et les souvenirs tirés de ces échanges. Les universités, les notes et les étapes de ton dossier restent intactes. Le compteur de dépenses est conservé.</p><button class="btn" type="button" id="chat-forget">Tout effacer dans la discussion</button></details>
   </section>
-  <p class="ver">Lou Parcours V14</p>
+  <p class="ver">Lou Parcours V15</p>
 </main>
 
 <button class="fab" id="fab" type="button" aria-label="Ajouter une étape">+</button>
@@ -473,7 +473,7 @@ function passed(f){
 const byDate=(a,b)=>(a.date||"9999").localeCompare(b.date||"9999")||(a.ordre||0)-(b.ordre||0);
 
 /* ---------- état ---------- */
-let FICHES=[],PARCOURS=[],PIECES={},db=null,canWrite=true,uniFilter="all",selMonth=null;
+let FICHES=[],PARCOURS=[],PIECES={},db=null,canWrite=true,READ=false,uniFilter="all",selMonth=null;
 const uniOf=id=>PARCOURS.find(p=>p.id===id);
 function setPhoto(){ if(PHOTO&&PHOTO.startsWith("data:")){ $("#avatar").innerHTML='<img alt="" src="'+PHOTO+'">' } }
 setPhoto();
@@ -804,11 +804,25 @@ function setIcon(src){
 }
 setIcon("");
 let loadedOnce=false,lastSig="";
+/* V15 : lien « lecture seule » (pour la famille) : on voit le parcours, on ne modifie rien, pas d'assistant. */
+function readMode(){
+  READ=true;canWrite=false;
+  const h=$("#hello");if(h)h.textContent="Le parcours de Lou";
+  const b=document.querySelector('.tabbar button[data-v="assistant"]');if(b)b.style.display="none";
+  $("#fab").hidden=true;
+  const v=document.querySelector(".ver");if(v&&!v.dataset.ro){v.dataset.ro="1";v.textContent+=" · lecture seule"}
+  if(!$("#v-assistant").hidden)show("carnet");
+}
+async function fetchData(){
+  if(READ)return rpc("lou_view",{p_key:KEY});
+  try{return await rpc("lou_load",{p_key:KEY})}
+  catch(e){if(e.code!=="42501")throw e;const d=await rpc("lou_view",{p_key:KEY});readMode();return d}
+}
 async function load(){
   if(!KEY){lockScreen();return}
   if(pending)return;
   try{
-    const d=await rpc("lou_load",{p_key:KEY});
+    const d=await fetchData();
     if(pending)return;
     const c=d.config||{};
     // V13 : on ne redessine l'écran que si les données ou le jour ont changé (sinon la page sautait toutes les minutes).
