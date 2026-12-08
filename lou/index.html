@@ -152,6 +152,22 @@ input[type=text],input[type=date],select,textarea{font:inherit;color:var(--ink);
 .cmprow .bar{height:12px;border-radius:99px;background:linear-gradient(90deg,var(--brand),var(--brand-2))}
 .cmprow b{font-variant-numeric:tabular-nums}
 .life{display:grid;gap:8px}
+.rk-intro{font-size:.95rem;color:var(--muted);margin:10px 2px}
+.rk-sort{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.rk-sort button{font:700 .85rem var(--display);border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:999px;padding:7px 12px;cursor:pointer}
+.rk-sort button[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:#fff}
+.rk{background:var(--card);border-radius:22px;padding:16px;box-shadow:var(--shadow);display:grid;gap:10px;margin-top:12px}
+.rk h3{margin:0;font:800 1.1rem var(--display)}
+.rk-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.rk-grid div{background:var(--bg);border-radius:14px;padding:10px 12px}
+.rk-grid span{display:block;font:700 .72rem var(--display);text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.rk-grid b{display:block;font:800 1.15rem var(--display);margin-top:2px}
+.rk-grid b.txt{font-weight:600;font-size:.9rem;font-family:inherit}
+.rk-grid div.hl{outline:2px solid var(--brand)}
+.rk-note{font-size:.9rem;color:var(--muted)}
+.retour{display:grid;gap:8px}
+.retour div{background:var(--bg);border-radius:14px;padding:10px 12px}
+.retour b{display:block;font:700 .78rem var(--display);text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:2px}
 .life div{background:var(--bg);border-radius:14px;padding:10px 12px}
 .life b{display:block;font:700 .78rem var(--display);text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:2px}
 .srcs{font-size:.8rem;color:var(--muted);overflow-wrap:anywhere}
@@ -350,7 +366,8 @@ button:focus-visible,textarea:focus,select:focus,input:focus{outline:3px solid v
   <section id="v-unis" hidden>
     <div class="seg" role="group" aria-label="Filtre">
       <button type="button" aria-pressed="true" data-uf="all">Toutes</button>
-      <button type="button" aria-pressed="false" data-uf="fav">Mes favoris ★</button>
+      <button type="button" aria-pressed="false" data-uf="fav">Favoris ★</button>
+      <button type="button" aria-pressed="false" data-uf="rank">Classements</button>
     </div>
     <div class="unis" id="l-unis"></div>
   </section>
@@ -405,7 +422,7 @@ button:focus-visible,textarea:focus,select:focus,input:focus{outline:3px solid v
     <details class="bcard chat-memory"><summary>Ce que l’assistant retient de nos échanges</summary><p class="gtip">Des faits scolaires tirés de tes messages. Ton dossier de candidatures est aussi relu à chaque réponse.</p><ul id="chat-memory"></ul></details>
     <details class="bcard chat-privacy"><summary>Effacer la discussion et sa mémoire</summary><p>Cela efface les échanges de Lou et de papa et les souvenirs tirés de ces échanges. Les universités, les notes et les étapes de ton dossier restent intactes. Le compteur de dépenses est conservé.</p><button class="btn" type="button" id="chat-forget">Tout effacer dans la discussion</button></details>
   </section>
-  <p class="ver">Lou Parcours V15</p>
+  <p class="ver">Lou Parcours V16</p>
 </main>
 
 <button class="fab" id="fab" type="button" aria-label="Ajouter une étape">+</button>
@@ -473,7 +490,7 @@ function passed(f){
 const byDate=(a,b)=>(a.date||"9999").localeCompare(b.date||"9999")||(a.ordre||0)-(b.ordre||0);
 
 /* ---------- état ---------- */
-let FICHES=[],PARCOURS=[],PIECES={},db=null,canWrite=true,READ=false,uniFilter="all",selMonth=null;
+let FICHES=[],PARCOURS=[],PIECES={},CLASSEMENTS=null,rkSort="qs_politics",db=null,canWrite=true,READ=false,uniFilter="all",selMonth=null;
 const uniOf=id=>PARCOURS.find(p=>p.id===id);
 function setPhoto(){ if(PHOTO&&PHOTO.startsWith("data:")){ $("#avatar").innerHTML='<img alt="" src="'+PHOTO+'">' } }
 setPhoto();
@@ -553,8 +570,25 @@ const P_TXT={ok:"Dans le Drive",partiel:"À compléter",attente:"Pas encore disp
 function piecesOf(p){return (p.pieces||[]).map(x=>{if(typeof x==="string"){const c=PIECES[x];return c?{id:x,...c}:null}const c=x.ref?PIECES[x.ref]:null;return c?{id:x.ref,...c,...x}:x}).filter(Boolean)}
 function pieceStats(p){const ps=piecesOf(p);return {n:ps.length,ok:ps.filter(x=>x.statut==="ok").length}}
 function initials(p){return (p.court||p.nom).replace(/[^A-Za-zÀ-ÿ× ]/g,"").split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase()}
+function rankNum(x){x=String(x||"").trim();const m=x.match(/^=?(\d+)/);return m?Number(m[1]):Infinity}
+function renderRank(box){
+  const C=CLASSEMENTS;
+  if(!C||!Array.isArray(C.lignes)||!C.lignes.length){const e=document.createElement("div");e.className="empty";e.textContent="Les classements arrivent bientôt.";box.append(e);return}
+  const ed=C.editions||[],tit=k=>(ed.find(e=>e.cle===k)||{}).titre||k;
+  const crit=[["qs_politics","Sciences politiques"],["qs_monde","Monde"],["qs_asie","Asie"],["the_monde","THE"]];
+  const L=C.lignes.slice().sort((a,b)=>rankNum(a[rkSort])-rankNum(b[rkSort]));
+  const html=`<p class="rk-intro">${esc(C.lecture||"")}</p>
+   <div class="rk-sort" role="group" aria-label="Trier par">${crit.map(([k,l])=>`<button type="button" data-rk="${k}" aria-pressed="${k===rkSort}">${esc(l)}</button>`).join("")}</div>
+   ${L.map(r=>{const p=PARCOURS.find(x=>x.id===r.id);return `<div class="rk"><h3>${p&&p.fav?"★ ":""}${esc(r.nom)}</h3>
+     <div class="rk-grid">${crit.map(([k])=>{const val=String(r[k]||"—");return `<div class="${k===rkSort?"hl":""}"><span>${esc(tit(k))}</span><b class="${/^=?\d/.test(val)?"":"txt"}">${esc(val)}</b></div>`}).join("")}</div>
+     ${r.note?`<div class="rk-note">${esc(r.note)}</div>`:""}</div>`}).join("")}
+   <p class="srcs">Sources officielles : ${ed.map(e=>`<a href="${esc(e.source)}" target="_blank" rel="noopener">${esc(e.titre)}</a>`).join(" · ")}. Relevé le ${esc(C.maj||"")}, vérifié par une deuxième IA.</p>`;
+  box.innerHTML=html;
+  box.querySelectorAll("[data-rk]").forEach(b=>b.onclick=()=>{rkSort=b.dataset.rk;renderUnis()});
+}
 function renderUnis(){
   const box=$("#l-unis");box.textContent="";
+  if(uniFilter==="rank"){renderRank(box);return}
   const list=sortedP().filter(p=>uniFilter==="all"||p.fav);
   if(!list.length){const e=document.createElement("div");e.className="empty";e.textContent=uniFilter==="fav"?"Touche l'étoile d'une université pour l'ajouter à tes favoris.":"Les universités arrivent…";box.append(e);return}
   list.forEach((p,i)=>{
@@ -632,7 +666,7 @@ function renderBudget(){
     </div>
     ${b.bourses?`<div class="life"><div><b>Bourses possibles</b>${esc(b.bourses)}</div></div>`:""}
   </div>
-  ${p.vie?`<h2>Vivre à ${esc(p.vie.ville||"")}</h2><div class="bcard life">${["climat","transport","langue","etudiant","securite","cout"].filter(k=>p.vie[k]).map(k=>`<div><b>${{climat:"Climat",transport:"Se déplacer",langue:"Langue au quotidien",etudiant:"Vie étudiante",securite:"Sécurité",cout:"Coût de la vie"}[k]}</b>${esc(p.vie[k])}</div>`).join("")}</div>`:""}
+  ${p.vie?`<h2>Vivre à ${esc(p.vie.ville||"")}</h2><div class="bcard life">${["climat","transport","langue","etudiant","securite","cout","retour"].filter(k=>p.vie[k]).map(k=>`<div><b>${{climat:"Climat",transport:"Se déplacer",langue:"Langue au quotidien",etudiant:"Vie étudiante",securite:"Sécurité",cout:"Coût de la vie",retour:"Retour à Vientiane"}[k]}</b>${esc(p.vie[k])}</div>`).join("")}</div>`:""}
   ${b.sources?`<p class="srcs">Sources : ${esc(b.sources)}${b.tauxNote?" · "+esc(b.tauxNote):""}</p>`:""}`;
   const flag=()=>{const pc=Number($("#b-pct").value),m=Number(String($("#b-max").value).replace(/[^0-9]/g,"")),r=c.tot-c.t*pc/100;$("#b-pct-v").textContent=pc+" %";$("#b-reste").textContent=usd(r);$("#b-flag").innerHTML=m?(r<=m?'<span class="chip ok-chip">dans le budget</span>':'<span class="chip ko-chip">'+usd(r-m)+' de plus</span>'):"";const o=prefs();o["bourse_"+p.id]=pc;o.max=m||"";savePrefs(o)};
   $("#b-pct").oninput=flag;$("#b-max").oninput=flag;flag();
@@ -711,6 +745,7 @@ function renderVie(){
      <div class="vtile"><span>Décalage avec Vientiane</span><b>${esc(v.dec.split(" ")[0])}</b><em>${v.dec.includes("hiver")?"−6 h l'hiver":v.dec.startsWith("+1")?"1 h de plus":"2 h de plus"}</em></div>
    </div>
   </div>
+  ${u.some(p=>p.vie&&p.vie.retour)?`<h2>Retour à Vientiane</h2><div class="bcard retour">${u.filter(p=>p.vie&&p.vie.retour).map(p=>`<div><b>${esc(p.court||p.nom)}</b>${esc(p.vie.retour)}</div>`).join("")}<div class="bsub">Vols et prix relevés le 8 décembre 2026 : indicatifs, à revérifier avant de réserver.</div></div>`:""}
   <h2>En photos</h2>
   <div class="gal" id="v-gal">${S.slice(0,6).map((sc,i)=>`<button type="button" class="gbtn" data-gi="${i}" aria-label="Ouvrir la galerie : ${esc(sc.s[0])}">${card(v,sc,i)}</button>`).join("")}</div>
   <button type="button" class="btn soft gopen" id="v-galall">Ouvrir la galerie · ${S.length} lieux, ville et campus</button>
@@ -826,11 +861,11 @@ async function load(){
     if(pending)return;
     const c=d.config||{};
     // V13 : on ne redessine l'écran que si les données ou le jour ont changé (sinon la page sautait toutes les minutes).
-    const sig=JSON.stringify([d.fiches,d.parcours,c.pieces,todayD().toISOString(),(d.fiches||[]).filter(passed).length]);
+    const sig=JSON.stringify([d.fiches,d.parcours,c.pieces,c.classements,todayD().toISOString(),(d.fiches||[]).filter(passed).length]);
     if(loadedOnce&&sig===lastSig){$("#db-banner").hidden=true;return}
     lastSig=sig;FICHES=d.fiches||[];PARCOURS=d.parcours||[];
     if(c.photo&&c.photo!==PHOTO){PHOTO=c.photo;setPhoto();setIcon(PHOTO)}
-    if(c.kb)KB=c.kb; if(c.kb_date)KB_DATE=c.kb_date; PIECES=c.pieces||{};
+    if(c.kb)KB=c.kb; if(c.kb_date)KB_DATE=c.kb_date; PIECES=c.pieces||{};CLASSEMENTS=c.classements||null;
     loadedOnce=true;$("#db-banner").hidden=true;render();updGpt();
   }catch(e){
     if(e.code==="42501"){lockScreen();return}
